@@ -1,5 +1,6 @@
 """Run the paired experiments. No GUI or data files required."""
 import csv
+from pathlib import Path
 import heapq
 from time import perf_counter
 import numpy as np
@@ -113,7 +114,13 @@ def run():
             if name == 'P24':
                 row += sample_metrics(env, p)
             rows.append(row)
-    with open('results.csv', 'x', newline='') as f:
+    filename = Path('results.csv')
+    suffix = 0
+    while filename.exists():
+        suffix += 1
+        filename = Path(f'results_{suffix}.csv')
+    print(f'Benchmark saved to {filename}')
+    with filename.open('x', newline='') as f:
         w = csv.writer(f)
         w.writerow(fields.split())
         w.writerows(rows)
