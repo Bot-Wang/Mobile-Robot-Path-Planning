@@ -1,5 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
+from matplotlib.patches import Circle
 
 class FlightEnvironment:
     def __init__(self,obs_num):
@@ -105,36 +106,48 @@ class FlightEnvironment:
             
             return False
     
-    def plot_cylinders(self, path, trajectory=None):
-        """Display the spatial route and an equal-scale projection together."""
-        from matplotlib.patches import Circle
-        fig = plt.figure(figsize=(11, 5.1), layout="constrained")
-        ax = fig.add_subplot(121, projection="3d", computed_zorder=False)
-        top = fig.add_subplot(122, aspect="equal")
-        theta = np.linspace(0, 2*np.pi, 32)
-        for x, y, h, r in self.cylinders:
+    def plot_cylinders(self, path=None, trajectory=None):
+        """左：三维视图；右：俯视图，浅色圆环是 0.2 m 安全区。"""
+        fig = plt.figure(figsize=(12.5, 5.6), layout="constrained")
+        fig.get_layout_engine().set(wspace=.06)
+        grid = fig.add_gridspec(1, 2, width_ratios=(1.32, 1))
+        ax = fig.add_subplot(grid[0], projection="3d", computed_zorder=False)
+        top = fig.add_subplot(grid[1], aspect="equal")
+        theta = np.linspace(0, 2*np.pi, 25)
+
+        # 由远及近画圆柱，遮挡关系才正确
+        ax.view_init(elev=32, azim=-62)
+        eye = np.array([np.cos(np.radians(-62)), np.sin(np.radians(-62))])
+        for x, y, h, r in self.cylinders[np.argsort(self.cylinders[:, :2] @ eye)]:
             xx, yy = x+r*np.cos(theta), y+r*np.sin(theta)
             ax.plot_surface(*np.broadcast_arrays(xx, yy, np.array([[0], [h]])),
-                            color="#80aaca", alpha=.38, linewidth=0)
-            top.add_patch(Circle((x, y), r+.2, fc="#dce9f2", ec="#91acc2", lw=.6))
-            top.add_patch(Circle((x, y), r, fc="#537999"))
-        ax.set(xlim=(0,20), ylim=(0,20), zlim=(0,5), xlabel="x (m)",
-               ylabel="y (m)", zlabel="z (m)", title="3D flight path")
-        ax.set_box_aspect(self.space_size)
-        ax.view_init(29, -62)
-        top.set(xlim=(0,20), ylim=(0,20), xlabel="x (m)", ylabel="y (m)",
-                title="Top view  /  0.20 m safety margin")
-        top.grid(alpha=.18)
-        top.set_axisbelow(True)
-        for panel, dim in [(ax,3), (top,2)]:
-            panel.plot(*path[:, :dim].T, color="#be4828", lw=2, zorder=5,
-                       marker="o", ms=4, label="Path")
-            if trajectory is not None:
-                panel.plot(*trajectory[:, :dim].T, color="#172e4b", lw=1.3,
-                           ls="--", zorder=6, label="Trajectory")
-            for pt, name, color, marker in [(path[0],"Start","#008473","o"),
-                                             (path[-1],"Goal","#af3620","*")]:
-                panel.scatter(*pt[:dim], s=85, color=color, marker=marker,
-                              zorder=7, label=name)
-        top.legend(loc="upper left", fontsize=8)
+                            color="#9DB4C8", alpha=.45, linewidth=0)
+            ax.plot(xx, yy, h, color="#5F7F9C", lw=.6)
+            top.add_patch(Circle((x, y), r+.2, fc="#E6EDF3", ec="#B4C5D4", lw=.5))
+            top.add_patch(Circle((x, y), r, fc="#6C8BA7", lw=0))
+
+        if path is not None:
+            path = np.asarray(path, float)
+            line = path if trajectory is None else np.asarray(trajectory)
+            ax.plot(line[:, 0], line[:, 1], 0, color="#444444", alpha=.35, lw=1.2, ls=":")
+            for panel, dim in ((ax, 3), (top, 2)):
+                panel.plot(*line[:, :dim].T, color="#D1495B", lw=2.2, zorder=5,
+                           label="Path" if trajectory is None else "Trajectory")
+                panel.scatter(*path[1:-1, :dim].T, s=22, fc="white", ec="#D1495B",
+                              lw=1.3, zorder=6, label="Waypoints")
+                for pt, name, color, mark in ((path[0], "Start", "#2A7F62", "o"),
+                                              (path[-1], "Goal", "#E09F3E", "*")):
+                    panel.scatter(*pt[:dim], s=70 if mark == "o" else 170, color=color,
+                                  marker=mark, edgecolors="white", lw=.8, zorder=7, label=name)
+            top.legend(loc="lower right", fontsize=9, framealpha=.95)
+
+        ax.set(xlim=(0, self.env_width), ylim=(0, self.env_length), zlim=(0, self.env_height),
+               xlabel="x (m)", ylabel="y (m)", zlabel="z (m)", zticks=(0, 2.5, 5))
+        ax.set_box_aspect((self.env_width, self.env_length, 1.6*self.env_height), zoom=1.12)
+        for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
+            axis.set_pane_color((.97, .975, .98, 1))
+            axis._axinfo["grid"].update(color="#DDE3E8", linewidth=.6)
+        top.set(xlim=(0, self.env_width), ylim=(0, self.env_length),
+                xlabel="x (m)", ylabel="y (m)")
+        top.spines[["top", "right"]].set_visible(False)
         return fig
